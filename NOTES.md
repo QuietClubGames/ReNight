@@ -687,3 +687,56 @@ Owner's reports: pillars flashing, a black line or tear, a black seam by player 
   - Not tried: two real PCs, over the internet, the pause menu during a game, three players.
 - With a ping above twice the delay (2 frames = 67 ms) one side plays nearly every frame on a guess; that is
   what rollback is for, but a higher delay means fewer corrections.
+
+## Mounted guns (from ReBusters 2nd 0.1.12 and 0.1.13, 2026-12-19)
+
+- Ported from ReBusters 2nd's commits 0f5bd55 (0.1.12, its GitHub issue 7) and 11c222f (0.1.13, Global VR Analog
+  Guns from Brad-D's build): `frontend/fe_mounted.cpp` and `fe_dinput.cpp` as they are, the joystick reading in
+  `fe_input.cpp`, `fe_read_guns` in `fe_mice.cpp` (mounted guns after the mice, their position wins), settings and
+  the Controls page (Show: Mounted guns; per player Gun type, Mounted device, Axes, Reverse X / Y, Steady aim,
+  Gun's own recoil, Gun's ammo display, Reading, Calibrate, Clear calibration, and the buttons).
+- ReNight's differences: the buttons are Evil Night's: Mounted: trigger, reload, tilt / pump (FeGun btn 0-2, which
+  display.cpp gives the game as trigger, reload and the tilt switch / pump), insert coin, Start. Defaults button 1,
+  2, 3, coin and Start none; that is also the Global VR gun's layout, so ReBusters' "set the Global VR buttons"
+  step is left out. settings.ini: `pN_gun_type`, `pN_mounted_device`, `_axes`, `_reverse_x`, `_reverse_y`,
+  `_fire`, `_reload`, `_tilt` (ReBusters: `_pump`, `_bomb`), `_coin`, `_start`, `_recoil`, `_ammo_display`,
+  `_steady`, `_cal_left/top/right/bottom`, `_path`. Shooting off the screen still reloads: a gun aimed past the
+  edge (or a calibrated corner) sits on the edge, which display.cpp counts as off the screen.
+- Global VR feedback: `fe_gun_outputs.cpp` keeps ReNight's addresses and its "no recoil or damage in the attract
+  demo" (0x1D28E3); it now works out shots and ammo every frame whether or not Light-gun outputs is on and hands
+  them to `mounted_feedback_frame`. The display shows the bullets or shells (6 in a full pistol, 4 in the
+  shotgun), 00 when not playing and in the demo (ReBusters shows its 16-bit ammo, at most 99). The outputs go by
+  cabinet position and the mounted guns by the PC's players, so they are matched through Controls > Your seat.
+- Test hooks (as ReBusters', renamed): `RENIGHT_TEST_JOY="F:I:x,y,buttons;..."` makes up joystick I's reading
+  from frame F (the PC's own devices are then never read as mounted guns; each change of a mounted gun's sight
+  or buttons goes to the log; the focus is not needed, for hidden-window runs); `RENIGHT_TEST_GLOBALVR=1` (the
+  test guns are Global VR guns, their reports go to the log); `RENIGHT_TEST_CALIBRATE=N`; `RENIGHT_CTL_VIEW=4`
+  opens Controls on Mounted guns for `RENIGHT_MENU_TEST`. `RENIGHT_GUN_OUTPUT_TRACE` now traces with the setting
+  off too. `RENIGHT_MENU_TEST=controls@Mounted: Start` now works for row labels with a colon.
+- Checked (hidden window or none, made-up gun): 25% / 25% puts the sight at 160,60 of 640x240 and the crosshair
+  there in the picture; Reverse X gives 479,60; calibration 10000,8000 to 50000,40000 then 30000,24000 gives
+  320,120; Steady aim Strong holds +-1.2% still and still reaches the edge; coin and Start from the gun start a
+  game; the trigger fires (ammo 6 -> 5, one kick report per shot), the reload button and an off-screen shot fill
+  the pistol (6), seat 2's pump reloads the shotgun (3 -> 4, display 04); attract demo with the trigger held: 0
+  kicks, display 00. settings.ini round trip of every new key (and a long Windows path) identical. With no
+  mounted gun, the deterministic 5000-frame autoplay's memory hashes are the same as before. Not tried with a
+  real mounted gun or a real Global VR gun.
+
+## Gun flash frames with nothing else (2026-12-19)
+
+- Found from the README screenshot runs: with Gun flash off (Enhanced's default) the graveyard boss (course A, from
+  about frame 101,300 in the three-player autoplay) gave a black frame (no HUD either) with about one shot in five:
+  84 of frames 101,300-101,700, in 0.1.0 too.
+- What the game does there (logged with a debug build): every frame starts with a full-screen 320x240 sheet that
+  only sets the z buffer (flags 0x50000, user-gen 0x68f, z control 0x2a, depth 0). On a shot's frame the 512x384
+  flash sheet follows (no z), then the whole scene (~1,900 triangles) - and every scene pixel fails the z test
+  (220,000 rejected against the usual 90,000; only the 76,800 pixels of the sheets written). So the arcade's frame
+  is the flash alone, on purpose. In the corridors (course A, frames 3,000-3,300) the scene after the flash passes and
+  draws over it, with the flash showing only through gaps.
+- Three wrong tries first (counting triangles between frames shown: the game starts the next frame before this one
+  is shown; leaving out a flash drawn after other triangles; counting any triangle after the flash as showing).
+- Now te.cpp keeps the depth each full-screen sheet clears the z buffer to, and, for the graphics card and the CPU
+  picture, the frame buffer whose latest picture is a left-out flash. A later triangle into that buffer clears it
+  only if it could pass the z test over the cleared depth at some depth between its corners (DB_ZCNTL bits for
+  nearer / equal / farther), or has no z test. display.cpp, showing a buffer still marked, shows the frame before
+  again (the CPU picture is kept without the sights, which are drawn fresh; the graphics card shows its last frame).

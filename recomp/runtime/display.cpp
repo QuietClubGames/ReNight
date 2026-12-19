@@ -320,17 +320,25 @@ void display_frame(u32 buf, u32 width, u32 height, bool bpp32) {
         static const u32 quit_at = getenv("RENIGHT_QUIT_AT") ? (u32)atoi(getenv("RENIGHT_QUIT_AT")) : 0;
         if (quit_at && frame_no >= quit_at) { rt_log("[quit at frame %u]\n", frame_no); netplay_finish(); fflush(nullptr); ExitProcess(0); }
     }
-    static std::vector<u32> px;
-    px.resize(width * height);
-    for (u32 i = 0; i < width * height; i++) {
-        if (bpp32) px[i] = R32(buf + i * 4) & 0xffffff;
-        else {
-            u32 v = R16(buf + i * 2);
-            u32 r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
-            r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
-            px[i] = (r << 16) | (g << 8) | b;
+    /* a frame that was only the guns' flash, with Picture > Gun flash leaving it out: the frame before is shown
+       again rather than a black one (te.cpp) */
+    bool te_take_flash_only_frame(bool hd, u32 buf);
+    const bool hd_shows = !headless && te_hd_recording;
+    static std::vector<u32> px, clean;
+    const bool hold = te_take_flash_only_frame(hd_shows, buf) && clean.size() == (size_t)width * height;
+    if (!hold) {
+        clean.resize(width * height);
+        for (u32 i = 0; i < width * height; i++) {
+            if (bpp32) clean[i] = R32(buf + i * 4) & 0xffffff;
+            else {
+                u32 v = R16(buf + i * 2);
+                u32 r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
+                r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
+                clean[i] = (r << 16) | (g << 8) | b;
+            }
         }
     }
+    px = clean;
     frame_no++;
     {   /* the game's frame rate, in the log every 300 frames */
         static double t_last;
@@ -345,7 +353,8 @@ void display_frame(u32 buf, u32 width, u32 height, bool bpp32) {
         static std::vector<u32> over;
         over.assign((size_t)width * height, 0xFF000000u);
         draw_crosshairs(over, (int)width, (int)height);
-        hd_te_frame(buf, width, height, over.data(), shot_every != 0, (u32)frame_no);
+        if (hold && hd_shows) te_hd_reset();   /* (the flash alone: the graphics card shows its last frame again) */
+        else hd_te_frame(buf, width, height, over.data(), shot_every != 0, (u32)frame_no);
     }
     if (g_title_shot && frame_no >= g_title_shot) {   /* --make-title-picture (rt_main.cpp) */
         /* The title's frame depends on the arcade's saved state (a new machine plays the intro film first), so

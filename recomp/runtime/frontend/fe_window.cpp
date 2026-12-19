@@ -652,7 +652,9 @@ static void menu_test_tick() {
         char row[64] = {0};                             // "PAGE@Row label": that row chosen
         snprintf(page, sizeof page, "%s", g_opt.menu_test);
         int dev = UI_DEV_KEYBOARD;
-        if (char* c = strchr(page, ':')) { *c = 0; if (!strcmp(c + 1, "pad")) dev = UI_DEV_PAD; }
+        // (":pad" at the end, else anything after the first ':' that is not part of a row's label)
+        if (char* c = strstr(page, ":pad"); c && !c[4]) { *c = 0; dev = UI_DEV_PAD; }
+        else if (char* c = strchr(page, ':'); c && !(strchr(page, '@') && strchr(page, '@') < c)) *c = 0;
         // (in the order of ui.h's UI_PAGE_*; "picture" is the display page)
         if (char* at = strchr(page, '@')) { snprintf(row, sizeof row, "%s", at + 1); *at = 0; }
         static const char* names[] = {"resume", "saves", "display", "audio", "controls", "system", "online", "quit"};

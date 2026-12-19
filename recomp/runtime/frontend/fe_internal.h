@@ -120,6 +120,15 @@ void mice_wm_input(LPARAM l);
 void mice_focus_lost(void);
 void mice_reassign(void);
 int  mice_owned_by(int player);
+// ---- mounted guns (fe_mounted.cpp; the joysticks themselves are read in fe_input.cpp)
+int  joy_count(void);                       // joysticks SDL lists now (at most 8)
+const char* joy_name(int index);            // nullptr: none at that place
+bool joy_read(int index, int pair, int raw[2], uint32_t* buttons);   // two axes 0-65535, buttons 1-32 as bits
+const char* joy_path(int index);            // the device's Windows path (\\?\HID#...), nullptr if unknown
+void joy_ids(int index, uint16_t* vid, uint16_t* pid);   // USB vendor / product numbers, 0 if unknown
+bool mounted_uses_joystick(int index);      // a player's mounted gun (so not a controller)
+struct FeGun;
+void mounted_read_guns(FeGun g[3], bool blocked);
 #define KEY_REPEAT 0x10000
 
 // ---- controls (fe_input.cpp) ----

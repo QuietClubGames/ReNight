@@ -8,6 +8,7 @@
 #include "settings.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 #include <string>
@@ -152,7 +153,8 @@ static void set_rstick(int v) { H->set_stick(g_ctl_player * 2 + 1, v); }
 static int get_scheme(void) { return H->get_scheme(g_ctl_player); }
 static void set_scheme(int v) { H->set_scheme(g_ctl_player, v); }
 // The Controls page shows one group of controls at a time, so that it is never a long list.
-static int g_ctl_view;
+// (Tests: RENIGHT_CTL_VIEW=N starts on group N, for menu pictures of the other groups; 4 mounted guns.)
+static int g_ctl_view = getenv("RENIGHT_CTL_VIEW") ? atoi(getenv("RENIGHT_CTL_VIEW")) % 5 : 0;
 static int get_view(void) { return g_ctl_view; }
 static void set_view(int v) { g_ctl_view = v; }
 static int view_play(void) { return g_ctl_view == 0; }
@@ -160,6 +162,66 @@ static int view_rest(void) { return g_ctl_view == 1; }
 static int view_mouse(void) { return g_ctl_view == 2; }
 static int view_ss(void) { return g_ctl_view == 3; }
 static int view_player(void) { return g_ctl_view != 3 && g_ctl_view != 2; }
+static int view_pad(void) { return g_ctl_view == 0 || g_ctl_view == 1; }
+// Mounted guns (fe_mounted.cpp): per player, the one chosen in the Player row
+static int view_mounted(void) { return g_ctl_view == 4; }
+static int view_mounted_on(void) { return g_ctl_view == 4 && g_settings.gun_type[g_ctl_player] == 1; }
+int joy_count(void);
+const char* joy_name(int index);
+bool mounted_reading(int p, int raw[2], uint32_t* buttons);
+int mounted_is_calibrated(int p);
+void mounted_calibrate(int p);
+void mounted_clear_calibration(int p);
+#define MOUNT_ACCESS(field) \
+    static int get_##field(void) { return g_settings.field[g_ctl_player]; } \
+    static void set_##field(int v) { g_settings.field[g_ctl_player] = v; H->settings_changed(); }
+MOUNT_ACCESS(gun_type)
+int mounted_index(int p);
+void mounted_choose_device(int p, int index);
+static int get_mount_dev(void) { const int i = mounted_index(g_ctl_player); return i >= 0 ? i : g_settings.mount_dev[g_ctl_player]; }
+static void set_mount_dev(int v) { mounted_choose_device(g_ctl_player, v); H->settings_changed(); }
+MOUNT_ACCESS(mount_recoil)
+MOUNT_ACCESS(mount_ammo_display)
+MOUNT_ACCESS(mount_steady)
+static const char* const k_steady[] = {"Off", "Light", "Medium", "Strong"};
+MOUNT_ACCESS(mount_axes)
+MOUNT_ACCESS(mount_flip_x)
+MOUNT_ACCESS(mount_flip_y)
+MOUNT_ACCESS(mount_fire)
+MOUNT_ACCESS(mount_reload)
+MOUNT_ACCESS(mount_tilt)
+MOUNT_ACCESS(mount_coin)
+MOUNT_ACCESS(mount_start)
+static const char* const k_gun_type[] = {"Mouse, light gun or controller", "Mounted gun"};
+static const char* const k_mount_axes[] = {"1 and 2 (X and Y)", "3 and 4", "5 and 6", "7 and 8"};
+static int count_mount_devs(void) { return 8; }
+static const char* name_mount_dev(int i) {
+    static char b[8][96];
+    const char* n = joy_name(i);
+    if (n) snprintf(b[i & 7], sizeof b[0], "Mounted gun %d: %s", i + 1, n);
+    else snprintf(b[i & 7], sizeof b[0], "Mounted gun %d (not connected)", i + 1);
+    return b[i & 7];
+}
+static int count_joy_btns(void) { return 33; }
+static const char* name_joy_btn(int i) {
+    static char b[33][12];
+    if (i >= 32) return "None";
+    snprintf(b[i], sizeof b[0], "Button %d", i + 1);
+    return b[i];
+}
+static const char* info_mounted(void) {
+    static char b[96];
+    int raw[2];
+    uint32_t btn = 0;
+    if (!mounted_reading(g_ctl_player, raw, &btn)) return "Not connected";
+    int n = snprintf(b, sizeof b, "X %d%%  Y %d%%  %s", raw[0] * 100 / 65535, raw[1] * 100 / 65535,
+                     mounted_is_calibrated(g_ctl_player) ? "calibrated" : "not calibrated");
+    for (int i = 0; i < 32 && n < (int)sizeof b - 8; i++)
+        if (btn >> i & 1) n += snprintf(b + n, sizeof b - n, i == 0 || !(btn & ((1u << i) - 1)) ? "  button %d" : " %d", i + 1);
+    return b;
+}
+static void act_calibrate(void) { mounted_calibrate(g_ctl_player); }
+static void act_clear_calibration(void) { mounted_clear_calibration(g_ctl_player); ui_toast("Calibration cleared"); }
 // the save state buttons' hold button (the controller's numbering, fe_internal.h SRC_*), named as on the pad in use
 static const int k_hold_src[] = {6, 5, 7, 8};     // Back (View / Share / Select / -), Start (Menu / Options / +), LS, RS
 static const char* const k_hold_xbox[] = {"VIEW", "MENU", "LS", "RS"};
@@ -256,7 +318,7 @@ static const char* const k_player[] = {"Player 1", "Player 2", "Player 3"};
 static const char* const k_mice[] = {"One player", "One per player"};
 static const char* const k_role[] = {"The arcade stick", "Off"};
 static const char* const k_scheme[] = {"Standard", "Face buttons", "Custom"};
-static const char* const k_view[] = {"Stick and buttons", "Cabinet, sticks, starting over", "Mouse buttons", "Save states"};
+static const char* const k_view[] = {"Stick and buttons", "Cabinet, sticks, starting over", "Mouse buttons", "Save states", "Mounted guns"};
 static const char* const k_offon[] = {"Off", "On"};
 // Evil Night's operator settings (Test menu > GAME OPTIONS), in the game's own order
 static const char* const k_difficulty[] = {"1  Easiest", "2  Very easy", "3  Easy", "4  Medium", "5  Medium hard", "6  Hard", "7  Very hard", "8  Hardest"};
@@ -349,8 +411,8 @@ static const Item k_controls[] = {
     ACTION("Choose mice again", "Forget which mouse is whose; each one's next click takes the next free gun again.", act_reassign_mice, mice_each),
     INFO("Controllers", "Most controllers work: Xbox, PlayStation, Switch, 8BitDo, arcade sticks, USB pads. The first one connected is player 1, the second player 2, the third player 3.", info_controllers),
     CHOICEV("Player", "Whose keys and buttons to change. Each row shows the keyboard key, then the controller buttons.", get_player, set_player, k_player, view_player),
-    CHOICEV("Control scheme", "Ready-made controller layouts. Change any control and this becomes Custom, which is kept for you.", get_scheme, set_scheme, k_scheme, view_player),
-    CHOICE("Show", "The controls come in four groups: the gun, the cabinet and sticks, what each mouse button does, and the save state keys and buttons.", get_view, set_view, k_view, nullptr),
+    CHOICEV("Control scheme", "Ready-made controller layouts. Change any control and this becomes Custom, which is kept for you.", get_scheme, set_scheme, k_scheme, view_pad),
+    CHOICE("Show", "Five groups: the gun, the cabinet and sticks, the mouse buttons, the save state buttons, and mounted guns (arcade guns on a cabinet).", get_view, set_view, k_view, nullptr),
     // aiming and the gun's three controls (Evil Night: players 1 and 3 have pistols with a tilt switch, player 2 a
     // pump-action shotgun; the third control is the tilt switch or the pump, by seat)
     BINDV("Aim up", "Moves the gun sight up (keys, d-pad or stick). The mouse aims player 1 directly.", 0, view_play),
@@ -383,6 +445,23 @@ static const Item k_controls[] = {
     BINDV("Next slot", "Selects the slot after.", SS_FIRST + 3, view_ss),
     BINDV("Undo load", "Goes back to just before the last load. Press again to redo it.", SS_FIRST + 4, view_ss),
     BINDV("Saves page", "Opens the page with all 8 slots.", SS_FIRST + 5, view_ss),
+    // mounted guns (the player chosen above)
+    CHOICEV("Gun type", "Mounted gun: an arcade gun fixed to a cabinet, through a board Windows sees as a game controller. The sight goes exactly where it points.", get_gun_type, set_gun_type, k_gun_type, view_mounted),
+    DCHOICEV("Mounted device", "Which game controller is this player's gun. The gun itself is remembered, so it stays this player's when other devices come and go. Players can share a board that carries two or three guns.", get_mount_dev, set_mount_dev, count_mount_devs, name_mount_dev, view_mounted_on),
+    DCHOICEV("Axes", "The two axes the gun uses. Most boards put the first gun on 1 and 2 (X and Y), a second gun on 3 and 4.", get_mount_axes, set_mount_axes, []() { return 4; }, [](int i) { return k_mount_axes[i & 3]; }, view_mounted_on),
+    CHOICEV("Reverse X", "For guns wired the other way round: the sight moves left when the gun turns right.", get_mount_flip_x, set_mount_flip_x, k_offon, view_mounted_on),
+    CHOICEV("Reverse Y", "For guns wired the other way round: the sight moves up when the gun tips down.", get_mount_flip_y, set_mount_flip_y, k_offon, view_mounted_on),
+    CHOICEV("Steady aim", "Ignores the smallest movements of the gun, so the sight doesn't shake. Stronger steadies more but fine aiming moves in bigger steps.", get_mount_steady, set_mount_steady, k_steady, view_mounted_on),
+    CHOICEV("Gun's own recoil", "Global VR Analog Guns: the gun kicks on every shot by itself, no other program needed. Turn off if Hook of the Reaper or another program drives its recoil.", get_mount_recoil, set_mount_recoil, k_offon, view_mounted_on),
+    CHOICEV("Gun's ammo display", "Global VR Analog Guns: the two-digit display on the gun shows the bullets left (6 in a full pistol, 4 in the shotgun; 00 when not playing).", get_mount_ammo_display, set_mount_ammo_display, k_offon, view_mounted_on),
+    {IT_INFO, "Reading", "What the gun reports now, and the buttons held. Move the gun and press its buttons to see which is which.", nullptr, nullptr, nullptr, 0, 0, 0, 0, nullptr, 0, nullptr, info_mounted, nullptr, nullptr, nullptr, nullptr, view_mounted_on},
+    ACTIONV("Calibrate", "The menu closes: aim at the top-left corner and pull the trigger, then the bottom-right. Not needed if Windows' calibration already fits.", act_calibrate, view_mounted_on),
+    ACTIONV("Clear calibration", "Forget the calibration: the whole of each axis is the whole picture again.", act_clear_calibration, view_mounted_on),
+    DCHOICEV("Mounted: trigger", "The device's button that fires (and that answers the calibration). Shooting off the screen reloads, as on the cabinet.", get_mount_fire, set_mount_fire, count_joy_btns, name_joy_btn, view_mounted_on),
+    DCHOICEV("Mounted: reload", "The device's button that reloads the whole clip, as shooting off the screen does.", get_mount_reload, set_mount_reload, count_joy_btns, name_joy_btn, view_mounted_on),
+    DCHOICEV("Mounted: tilt / pump", "The device's button for tilt (players 1 and 3: hold to charge a penetrating shot) or pump (player 2: reloads the shotgun).", get_mount_tilt, set_mount_tilt, count_joy_btns, name_joy_btn, view_mounted_on),
+    DCHOICEV("Mounted: insert coin", "The device's button that puts a coin in, if it has one.", get_mount_coin, set_mount_coin, count_joy_btns, name_joy_btn, view_mounted_on),
+    DCHOICEV("Mounted: Start", "The device's button that presses Start, if it has one.", get_mount_start, set_mount_start, count_joy_btns, name_joy_btn, view_mounted_on),
     ACTIONV("Restore defaults", "All keys and buttons back to the defaults, the save state buttons too (View + RB save, View + LB load, View + left / right the slot, View + LT undo, View + Y the page; F5 F8 F6 F7 F4 F1).", act_reset_binds, view_ss),
 };
 // The System page (the old Game page): the arcade operator's settings (Test menu > GAME OPTIONS and SYSTEM
@@ -641,6 +720,7 @@ void ui_toast_for(const char* msg, float seconds) {
     g_toasts[0].life = seconds;
 }
 void ui_toast(const char* msg) { ui_toast_for(msg, 3.0f); }
+void ui_toast_clear(void) { for (auto& t : g_toasts) t.life = 0; }
 
 void ui_slot_popup(int cell, const char* title, const char* line) {
     g_popup.cell = cell;

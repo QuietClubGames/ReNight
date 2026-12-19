@@ -153,8 +153,7 @@ static void test_mice(void) {
     }
 }
 
-void fe_read_guns(FeGun g[3]) {
-    for (int i = 0; i < 3; i++) g[i] = FeGun{};
+static void mice_read_guns(FeGun g[3]) {
     if (!fe_window_active()) return;
     test_mice();
     const bool blocked = menu_host_input_blocked() || !video_focused();
@@ -245,4 +244,14 @@ void fe_read_guns(FeGun g[3]) {
         }
         fill(G, b);
     }
+}
+
+void fe_read_guns(FeGun g[3]) {
+    for (int i = 0; i < 3; i++) g[i] = FeGun{};
+    mice_read_guns(g);
+    // then the mounted guns (fe_mounted.cpp), whose position wins over a mouse's (also in test runs without a window;
+    // tests with made-up guns, RENIGHT_TEST_JOY, run in a hidden window that never has the focus)
+    static const bool testing = getenv("RENIGHT_TEST_JOY") != nullptr;
+    const bool blocked = fe_window_active() && (menu_host_input_blocked() || (!video_focused() && !testing));
+    mounted_read_guns(g, blocked);
 }

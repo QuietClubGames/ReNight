@@ -14,6 +14,8 @@
 //   MSOP_Pn_Ammo    bullets (pistols, 6) or shells (player 2's shotgun), 0 when not playing
 //   MSOP_Pn_Life    lives left, 0 when not playing
 // Nothing fires while paused (menu, background pause, moving the window), in the attract demo, or online.
+// The shots and ammo are also worked out when the setting is off: a mounted Global VR Analog Gun gets its own
+// recoil and ammo display from them (fe_mounted.cpp, as in ReBusters 2nd 0.1.13).
 //
 // Evil Night's memory (found 2026-12-04 by comparing memory dumps, RENIGHT_MEMDUMP): one 0x38-byte block per
 // player at 0x1D3275 + n*0x38: +0x04 1 = in the game, +0x08 lives, +0x1C shots fired (counts up for each real
@@ -131,7 +133,6 @@ void at_exit() {
 }
 
 void start() {
-    g_trace = getenv("RENIGHT_GUN_OUTPUT_TRACE") != nullptr;
     if (!g_wsa) {
         WSADATA data{};
         if (WSAStartup(MAKEWORD(2, 2), &data)) { g_failed = true; return; }
@@ -157,14 +158,20 @@ void start() {
 
 }   // namespace
 
+void mounted_feedback_frame(const bool shot[3], const int ammo[3], bool allowed);   // fe_mounted.cpp
+
+// Every displayed frame. The shots and ammo are worked out whether or not the setting is on: mounted Global VR
+// guns get their recoil and ammo display from them directly (fe_mounted.cpp).
 void gun_outputs_frame(bool paused) {
-    if (!g_settings.gun_outputs) { stop(); g_failed = false; return; }
-    if (g_listener == INVALID_SOCKET) {
-        if (g_failed) return;
-        start();
-        if (g_listener == INVALID_SOCKET) return;
-    }
-    pump(true);
+    bool net = g_settings.gun_outputs != 0;
+    if (!net) { stop(); g_failed = false; }
+    else if (g_listener == INVALID_SOCKET && !g_failed) start();
+    net = net && g_listener != INVALID_SOCKET;
+    if (net) pump(true);
+    bool shot[kPlayers] = {};
+    static int display[kPlayers];
+    static const bool trace = getenv("RENIGHT_GUN_OUTPUT_TRACE") != nullptr;   // (also with the setting off)
+    g_trace = trace;
 
     const uint32_t frame = hw_frame_number();
     const ULONGLONG now = GetTickCount64();
@@ -204,7 +211,11 @@ void gun_outputs_frame(bool paused) {
             p.recoil_end = now + 40;
             p.next_shot = now + 80;
             p.pending = false;
+            shot[i] = true;
         }
+        // a Global VR gun's two-digit display: the bullets or shells left (pistols 6, the shotgun 4), 00 when not
+        // playing (the demo included); unchanged while paused
+        if (!blocked) display[i] = active ? (ammo > 99 ? 99 : ammo) : 0;
         set(o, now < p.recoil_end);
         set(o + 1, now < p.damage_end);
         set(o + 2, active ? ammo : 0);
@@ -214,5 +225,17 @@ void gun_outputs_frame(bool paused) {
         p.life = life;
         p.shots = shots;
     }
-    pump(false);
+    if (net) pump(false);
+    // the outputs go by cabinet position; the mounted guns by the PC's players (Controls > Your seat: the PC's
+    // first player takes that position, the others the remaining ones in order, as display.cpp seat_of)
+    bool pc_shot[kPlayers];
+    int pc_display[kPlayers];
+    const int seat = g_settings.seat >= 0 && g_settings.seat < kPlayers ? g_settings.seat : 0;
+    for (int k = 0; k < kPlayers; k++) {
+        int at = seat;
+        if (k > 0) { int n = 0; for (at = 0; at < kPlayers; at++) if (at != seat && ++n == k) break; }
+        pc_shot[k] = shot[at];
+        pc_display[k] = display[at];
+    }
+    mounted_feedback_frame(pc_shot, pc_display, !netplay_active());
 }

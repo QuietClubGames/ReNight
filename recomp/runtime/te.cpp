@@ -709,12 +709,45 @@ bool gun_flash(const Vtx *const v[3], u32 flags) {
     return v[0]->r == f[0] && v[0]->g == f[1] && v[0]->b == f[2];
 }
 
+/* At the graveyard boss a shot's frame is the flash and nothing else (after the full-screen z clear): drawn in the
+   background colour it would be a black frame with one shot in five or so, so display.cpp shows the frame before
+   again. Kept by frame buffer, since the game starts on the next frame before this one is shown: the buffer whose
+   latest picture is only the flash, left out (for the graphics card and for the CPU's picture). */
+RT_HOST u32 te_flash_buf_hd = ~0u, te_flash_buf_sw = ~0u;
+/* What decides it: there the game clears the z buffer to a depth that every triangle of the scene after it fails
+   (each frame starts with a full-screen 320x240 sheet that sets the z buffer), so the frame is the flash alone. A
+   triangle can only show if, at some depth between its corners', the z test (DB_ZCNTL: draw or not when nearer,
+   equal or farther) lets it draw over the cleared depth. */
+RT_HOST u32 zclear_base = ~0u, zclear_w16;
+bool z_on() { return !(te.gc[GC_MASTER] & 0x10) && (te.db[DB_USERGEN] & 0x400); }
+u32 w16_of(const Vtx &p, u32 flags) {
+    const double w = (flags & 0x40000) ? p.w : 0.0;
+    return (u32)std::clamp(w * 65536.0, 0.0, 65535.0);
+}
+bool can_show(const Vtx *const v[3], u32 flags) {
+    if (!z_on() || te.db[DB_ZBASE] != zclear_base) return true;
+    u32 lo = 65535, hi = 0;
+    for (int i = 0; i < 3; i++) { const u32 w = w16_of(*v[i], flags); lo = std::min(lo, w); hi = std::max(hi, w); }
+    const u32 zc = te.db[DB_ZCNTL], c = zclear_w16;
+    return (hi > c && (zc & 1)) || (lo <= c && c <= hi && (zc & 4)) || (lo < c && (zc & 0x10));
+}
 /* ------------------------------------------------------------------ triangles */
 void draw_triangle(const Vtx &a0, const Vtx &b0, const Vtx &c0, u32 flags) {
     te.stats_tris++;
     Vtx v[3] = {a0, b0, c0};
     const Vtx *const all[3] = {&a0, &b0, &c0};
-    const int flash_set = gun_flash(all, flags) ? fe_gun_flash() : 2;
+    const bool is_flash = gun_flash(all, flags);
+    const int flash_set = is_flash ? fe_gun_flash() : 2;
+    {
+        const u32 dst = te.db[DB_DSTBASE];
+        if (is_flash) { if (flash_set < 2) te_flash_buf_hd = dst; if (flash_set < 1) te_flash_buf_sw = dst; }
+        else if (plain_sheet(all, 320, 240)) {   /* the background, or the full-screen z clear: its depth is kept */
+            if (z_on() && (te.db[DB_USERGEN] & 0x200)) { zclear_base = te.db[DB_ZBASE]; zclear_w16 = w16_of(a0, flags); }
+        } else if ((dst == te_flash_buf_hd || dst == te_flash_buf_sw) && can_show(all, flags)) {
+            if (dst == te_flash_buf_hd) te_flash_buf_hd = ~0u;
+            if (dst == te_flash_buf_sw) te_flash_buf_sw = ~0u;
+        }
+    }
     auto unlit = [&] { for (Vtx &p : v) { p.r = back_rgb[0]; p.g = back_rgb[1]; p.b = back_rgb[2]; } };
     if (te_hd_recording) {
         if (flash_set < 2) { unlit(); hd_record(v[0], v[1], v[2], flags); v[0] = a0; v[1] = b0; v[2] = c0; }
@@ -860,6 +893,14 @@ void reg_write(u32 off, u32 data, u32 &irp) {
 }
 
 }  // namespace
+
+/* display.cpp, for each frame shown: true if that buffer's picture was only the guns' flash, left out (above) */
+bool te_take_flash_only_frame(bool hd, u32 buf) {
+    u32 &f = hd ? te_flash_buf_hd : te_flash_buf_sw;
+    if (f != buf) return false;
+    f = ~0u;
+    return true;
+}
 
 /* two corners at once (x = f2 and f11, y = f0 and f9, times 1/depth f1 and f10; rounded: f26 f28, f27 f29) */
 extern "C" void HOOK_VtxPair(ppc_ctx *c) {

@@ -1,5 +1,27 @@
 # ReNight release notes
 
+## 0.1.1
+
+- **Mounted guns** *(experimental)*, as in ReBusters 2nd: for arcade cabinets whose guns are fixed to the cabinet
+  and wired to a board that Windows sees as a game controller (an Ultimarc encoder, an Arduino, a modified USB pad
+  board). **Controls > Show: Mounted guns**, for each player: Gun type *Mounted gun*, which device (remembered by
+  the device itself, so it stays with its player when other devices are plugged in or out), which two axes (boards
+  can carry two or three guns), Reverse X / Y, a live reading, Steady aim, Calibrate (or Windows' own
+  calibration), and which button is trigger, reload, tilt / pump, coin and Start. The sight goes exactly where the
+  gun points; shooting off the screen reloads, as on the cabinet.
+- **Global VR Analog Guns** are recognised by themselves: ReNight kicks the gun's own recoil on every shot and
+  shows the bullets or shells left on its two-digit display, with no other program. Nothing kicks during the
+  attract demo. Thanks to **Brad-D**, whose mounted-gun build for ReBusters 2nd is where these came from.
+- **No more black frames at the final boss:** with Gun flash off (the default in Enhanced graphics), each shot at
+  the graveyard boss showed a black frame, because there the arcade's flash frame has nothing in it but the flash.
+  The picture before it now stays on screen instead.
+- A new README with screenshots.
+
+*Mounted guns: tested with a pretend gun, not yet a real one.*
+
+Same install as before: download `ReNight-Setup.zip`, run `Setup.exe` and install into the same folder. Your
+settings, controls, save memory and save states are kept.
+
 ## 0.1.0 (first test release)
 
 ReNight is an unofficial PC version of **Evil Night** (Konami, 1998, Konami M2). It does not include the game:
