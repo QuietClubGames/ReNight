@@ -740,3 +740,6 @@ Owner's reports: pillars flashing, a black line or tear, a black seam by player 
   only if it could pass the z test over the cleared depth at some depth between its corners (DB_ZCNTL bits for
   nearer / equal / farther), or has no z test. display.cpp, showing a buffer still marked, shows the frame before
   again (the CPU picture is kept without the sights, which are drawn fresh; the graphics card shows its last frame).
+- Checked (build 1520ec9, 0.1.1): boss frames 101,300-101,700 in Original (flash off) and Enhanced (default): 0 black
+  frames (84 before), the 84 shot frames show the frame before; memory hashes at frame 100,000 as before; corridor
+  frames 3,000-3,300 (Original, flash off) byte-identical to the build before.
