@@ -1,0 +1,19 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Evil Night",
+  "system": "Arcade",
+  "type": "recomp",
+  "project": "ReNight",
+  "status": "released",
+  "targets": [
+    "Windows"
+  ],
+  "approach": "Static recompilation of the arcade's PowerPC 602 code into C++, with the Konami M2 hardware (Triangle Engine, sound, disc drive, guns) ported from MAME and a Direct3D 11 renderer",
+  "maintainers": [
+    {
+      "name": "QuietClubGames",
+      "link": "https://github.com/QuietClubGames"
+    }
+  ],
+  "notes": "Released and maintained. The download does not include the game: Setup builds it from the player's own MAME files 810uba02.chd and evilngt.zip."
+}

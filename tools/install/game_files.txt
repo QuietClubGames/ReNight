@@ -1,0 +1,55 @@
+# What tools/import unpacks from the player's 810uba02.chd and evilngt.zip: path under data/, size, CRC-32.
+# build_from_game.py checks every file against this list, so a damaged or different disc image or zip is caught
+# before the game is built. (From a known-good import, 2026-12-05: MAME's disc, SHA1 e570470c1cbfe187d5bba8125616412f386264ba.)
+810a03.16h 4194304 05112d3a
+files.txt 3936 21c6c4eb
+files/Disc label 176 30b47a1b
+files/System.m2/Drivers/Descriptions/acio.ddf 160 1c1b7b3f
+files/System.m2/Drivers/Descriptions/kacio.ddf 126 f7340017
+files/System.m2/Drivers/Descriptions/moerur.ddf 128 7070cae4
+files/System.m2/Drivers/Descriptions/reddonor.ddf 160 706ae75e
+files/System.m2/Drivers/Descriptions/rtc.ddf 122 3d2adcb3
+files/System.m2/Drivers/kacio.driver 51803 134ad55d
+files/System.m2/Drivers/moerur.driver 45588 b2df191c
+files/System.m2/Drivers/rtc.driver 47572 0be818f5
+files/System.m2/Programs/acio 8584 f391a4d7
+files/System.m2/Programs/reddonor 51079 07d20976
+files/cpt1bin.bin 210496 fd2cb95d
+files/cpt2bin.bin 210496 7dda533b
+files/cpt3bin.bin 210496 6a970503
+files/cpt4bin.bin 210496 c9663f0b
+files/cpt5bin.bin 210496 e8c1b94a
+files/cptebin.bin 210496 e85181c6
+files/launchMe.M2 1295956 92ed8bfb
+files/namebin.bin 458392 72e0db19
+files/os0bin.bin 3419676 de10fa69
+files/os1abin.bin 3891060 b3ec70f5
+files/os1bbin.bin 3737692 18b318b7
+files/os1cbin.bin 3801232 7c14c581
+files/os1sbin.bin 931680 0c93c0cc
+files/os2bin.bin 4280812 0906f81a
+files/os3bin.bin 3540704 321f0a00
+files/os4bin.bin 4033184 fedd5782
+files/os5bin.bin 3584096 e63ef73b
+files/osebbin.bin 2445468 66f1fc66
+files/osegbin.bin 2059540 888858f2
+files/osenbin.bin 1892176 795c880f
+files/osibin.bin 862400 72800668
+files/sddata/t00.bin 1556030 00313188
+files/sddata/t01.bin 132 dde013b6
+files/sddata/t02.bin 132 05b66f0c
+files/sddata/t03.bin 132 b63dec83
+files/sddata/t04.bin 132 6e6b9039
+files/sddata/t05.bin 132 5b05fc87
+files/sddata/t06.bin 132 8353803d
+files/sddata/t07.bin 132 30d803b2
+files/sddata/t08.bin 132 e88e7f08
+files/sddata/t09.bin 132 8cbe02ed
+files/sddata/t0a.bin 132 54e87e57
+files/sddata/t0b.bin 132 e763fdd8
+files/sound 515148 b59550ab
+files/stebin.bin 2690536 c457b661
+files/strbin.bin 280656 62e94710
+files/sttbin.bin 2883100 c2e71673
+music.bin 448905072 d13dec62
+music.txt 393 4c6fa358

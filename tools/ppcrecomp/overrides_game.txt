@@ -1,0 +1,59 @@
+# Game library functions that the PC side does itself (address of the function, then the OVR_ name).
+# The translated original stays available as f_<address>_orig.
+0017B420 OpenNamedDeviceStack      # device stack by DDF name ("kacio")
+0017AAF0 CreateDeviceStackListVA   # device stack list by attributes (acio program, timer commands)
+00138168 DrawText                  # draw a string (x, y, text): logged, then drawn by the original
+00138250 DrawText2                 # draw a string (x, y, colour?, text): logged, then drawn
+
+# Places inside the game's 3D code (Mercury) where a corner has just been rounded to whole pixels: "@address name"
+# calls HOOK_<name>(c) before that instruction. te.cpp notes the exact position for the Enhanced picture; the
+# game's own registers and memory are not touched.
+@00168530 VtxPair
+@00168BF0 VtxClip
+@0016957C VtxPair
+@0016A1E0 VtxClip
+@0016C530 VtxPair
+@0016CE50 VtxClip
+@0016D530 VtxPair
+@0016DCFC VtxClip
+@0016E57C VtxPair
+@0016F2EC VtxClip
+@00171530 VtxPair
+@00171C84 VtxClip
+@00172514 VtxPair
+@00172BA4 VtxClip
+@00173560 VtxPair
+@00174194 VtxClip
+@00175514 VtxPair
+@00175CB0 VtxClip
+@00176560 VtxPair
+@001772A0 VtxClip
+@00178514 VtxPair
+@00178C38 VtxClip
+# ... and where it decides which triangles face away (te.cpp, "exact_facing")
+@00168A50 FaceTest
+@00168C54 FaceClip
+@00169C08 FaceTestEq
+@0016A244 FaceClip
+@0016AED8 FaceTestEq
+@0016CB38 FaceTest
+@0016CEC4 FaceClip
+@0016DAE0 FaceTest
+@0016DD70 FaceClip
+@0016EC98 FaceTestEq
+@0016F360 FaceClip
+@001701A8 FaceTestEq
+@00171A98 FaceTest
+@00171CEC FaceClip
+@00172A04 FaceTest
+@00172C08 FaceClip
+@00173BBC FaceTestEq
+@001741F8 FaceClip
+@00174E8C FaceTestEq
+@00175A94 FaceTest
+@00175D24 FaceClip
+@00176C4C FaceTestEq
+@00177314 FaceClip
+@0017815C FaceTestEq
+@00178A4C FaceTest
+@00178CA0 FaceClip

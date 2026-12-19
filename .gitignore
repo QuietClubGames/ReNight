@@ -1,0 +1,18 @@
+# Game data never goes in the repository
+*.zip
+*.chd
+*.bin
+*.iso
+*.cue
+*.wav
+data/
+data.part/
+# made on the developer's PC: the translated game, builds, test runs, the Setup download
+work/
+dist/
+__pycache__/
+*.log
+*.o
+*.exe
+*.ico
+!tools/install/game.ico

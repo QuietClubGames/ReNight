@@ -1,0 +1,3 @@
+# Sound program library functions that the PC side does itself (as overrides_game.txt).
+03C191C0 OpenNamedDeviceStack      # device stack by name ("atapi" CD drive, "reddonor" gun board sound)
+03C189C8 CreateDeviceStackListVA   # device stack list by attributes
