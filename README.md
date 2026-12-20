@@ -104,8 +104,9 @@ rights are needed. Afterwards the Setup folder can be deleted.
 Setup is not code-signed, so Windows may say "Windows protected your PC": choose **More info**, then
 **Run anyway**.
 
-**Updating:** install a newer version into the same folder. Settings, controls, save states and the arcade's
-saved memory are kept.<br>
+**Updating:** install a newer version into the same folder. Settings, controls and the arcade's
+saved memory are kept. Save states made in an older version can't be loaded in a newer one, so finish a saved
+game first.<br>
 **Uninstalling:** Windows Settings > Apps, or `Uninstall.exe` in the install folder. It asks whether to keep
 your settings and saves.
 

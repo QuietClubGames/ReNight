@@ -1,5 +1,21 @@
 # ReNight release notes
 
+## 0.1.2
+
+- **The health pickup no longer makes a burst of loud static.** It is one of three sounds the arcade plays through
+  its gun speakers uncompressed, and ReNight read them as compressed. It is now the short chime it should be.
+- **69 other effects sound cleaner:** they drifted off centre as they played, and the loudest parts of most were cut
+  off.
+- **No more thin lines where textures meet** (Enhanced graphics, plainest at 4K): down the snake boss's body, on
+  steps, doors and walls. The smoothing picked up colour from the texture's opposite edge.
+- Also in Enhanced graphics: a blue-green speck on the snake boss and a thin black crack in a wall are gone.
+
+Thanks to **SegataNoKen** for the report and the video (issue #1).
+
+Same install as before: download `ReNight-Setup.zip`, run `Setup.exe` and install into the same folder. Your
+settings, controls and save memory are kept. Save states made in an older version can't be loaded in a newer one
+(the 0.1.1 notes were wrong about that), so finish a saved game first.
+
 ## 0.1.1
 
 - **Mounted guns** *(experimental)*, as in ReBusters 2nd: for arcade cabinets whose guns are fixed to the cabinet
@@ -20,7 +36,7 @@
 *Mounted guns: tested with a pretend gun, not yet a real one.*
 
 Same install as before: download `ReNight-Setup.zip`, run `Setup.exe` and install into the same folder. Your
-settings, controls, save memory and save states are kept.
+settings, controls and save memory are kept.
 
 ## 0.1.0 (first test release)
 

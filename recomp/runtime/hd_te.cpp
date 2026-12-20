@@ -54,7 +54,7 @@ struct GState {
 };
 static_assert(sizeof(GState) == 112, "GState layout");
 
-struct GVtx { float x, y, r, g, b, a, w, uw, vw; u32 state; };
+struct GVtx { float x, y, r, g, b, a, w, uw, vw; u32 state; float e[4]; };   /* e: the texels it may use (edge_range) */
 
 struct Consts { float gw, gh, sx, sy; u32 dbg, pad[3]; };
 u32 g_dbg = getenv("RENIGHT_HD_DEBUG") ? (u32)atoi(getenv("RENIGHT_HD_DEBUG")) : 0;   /* tests: 1 no depth test, 2 no discards */
@@ -72,7 +72,7 @@ Texture2D<float4> texs : register(t2);          // the same texture in smaller a
 SamplerState sfar : register(s0);
 cbuffer C : register(b0) { float gw, gh, sx, sy; uint dbg, cp0, cp1, cp2; };
 
-struct VI { float2 p : P; float4 c : COL; float3 w : WUV; uint s : ST; };
+struct VI { float2 p : P; float4 c : COL; float3 w : WUV; uint s : ST; float4 e : EDGE; };
 // (centroid: at a surface's edge, colour and texture are taken inside the surface, never beyond it. FINE: worked out
 // for every anti-aliasing sample instead: lettering, sprites and cut-outs, whose edges are in their textures)
 #ifdef FINE
@@ -80,14 +80,14 @@ struct VI { float2 p : P; float4 c : COL; float3 w : WUV; uint s : ST; };
 #else
 #define AT centroid
 #endif
-struct VO { float4 pos : SV_Position; AT float4 c : COL; AT float3 w : WUV; float3 wl : WUVL; nointerpolation uint s : ST; };
+struct VO { float4 pos : SV_Position; AT float4 c : COL; AT float3 w : WUV; float3 wl : WUVL; nointerpolation uint s : ST; nointerpolation float4 e : EDGE; };
 
 VO vs(VI i) {
     VO o;
     // w = 1: every attribute is interpolated straight across the screen, as the software renderer does.
     // The depth is the chip's own (its w, bigger = nearer), worked out by the graphics card for every sample
     o.pos = float4(i.p.x / gw * 2.0 - 1.0, 1.0 - i.p.y / gh * 2.0, i.w.x, 1.0);
-    o.c = i.c; o.w = i.w; o.wl = i.w; o.s = i.s;
+    o.c = i.c; o.w = i.w; o.wl = i.w; o.s = i.s; o.e = i.e;
     return o;
 }
 
@@ -192,10 +192,13 @@ PO ps(VO i) {
         float u = i.w.y, v = i.w.z;
         bool persp = (s.flags & 8) && i.w.x > 0;
         if (persp) { u /= i.w.x; v /= i.w.x; }
+        // the texels this surface may use (see edge_range): the smoothing must not reach round to the far edge
+        float2 uvw = float2(u, v);
+        u = clamp(u, i.e.x, i.e.y); v = clamp(v, i.e.z, i.e.w);
         // how many texels one pixel steps over, across and down the screen
         float3 gx = ddx(i.wl), gy = ddy(i.wl);
         float2 tx_x = gx.yz, tx_y = gy.yz;
-        if (persp) { tx_x = (gx.yz - float2(u, v) * gx.x) / i.w.x; tx_y = (gy.yz - float2(u, v) * gy.x) / i.w.x; }
+        if (persp) { tx_x = (gx.yz - uvw * gx.x) / i.w.x; tx_y = (gy.yz - uvw * gy.x) / i.w.x; }
         float step2 = max(dot(tx_x, tx_x), dot(tx_y, tx_y));
         if (s.flags & 16) {
             // bilinear, with a finer fraction than the chip's 4 bits (the picture is bigger)
@@ -210,7 +213,9 @@ PO ps(VO i) {
             // far away, a pixel covers several texels: average them (fading in from 1 to 1.5 texels a pixel)
             if ((s.pad & 1) && step2 > 1.0) {
                 float2 sz = float2(s.umax + 1, s.vmax + 1);
-                float4 far = texs.SampleGrad(sfar, (float2(u, v) + 0.5) / sz, tx_x / sz, tx_y / sz) * 255.0;
+                float2 in_ = min(max(max(abs(tx_x), abs(tx_y)) * 0.5 - 0.5, 0.0), (i.e.yw - i.e.xz) * 0.5);   // (the smaller sizes' texels are wider)
+                float2 fuv = clamp(float2(u, v), i.e.xz + in_, i.e.yw - in_);
+                float4 far = texs.SampleGrad(sfar, (fuv + 0.5) / sz, tx_x / sz, tx_y / sz) * 255.0;
                 tx = (uint4)(lerp((float4)tx, far, saturate((sqrt(step2) - 1.0) * 2.0)) + 0.5);
             }
         } else {
@@ -362,6 +367,7 @@ struct GpuTex {
     ID3D11Texture2D *tex = nullptr; ID3D11ShaderResourceView *srv = nullptr;       // the texels, exactly
     ID3D11Texture2D *avg = nullptr; ID3D11ShaderResourceView *avg_srv = nullptr;   // averaged smaller sizes
     bool holes = false;                                                            // has see-through texels
+    bool join_u = true, join_v = true;                                             // left meets right, top meets bottom
     u32 used = 0;
 };
 void tex_release(GpuTex &t) { release(t.srv); release(t.tex); release(t.avg_srv); release(t.avg); }
@@ -408,8 +414,9 @@ bool init_once() {
         {"COL", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"WUV", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"ST", 0, DXGI_FORMAT_R32_UINT, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"EDGE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
-    if (FAILED(g_dev->CreateInputLayout(il, 4, b->GetBufferPointer(), b->GetBufferSize(), &g_il))) return false;
+    if (FAILED(g_dev->CreateInputLayout(il, 5, b->GetBufferPointer(), b->GetBufferSize(), &g_il))) return false;
     release(b);
     b = compile(kShader, "ps", "ps_5_0");
     if (!b || FAILED(g_dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g_ps))) return false;
@@ -579,9 +586,49 @@ bool make_far(const HdTex &t, GpuTex &g) {
     }
     return true;
 }
-const GpuTex *gpu_texture(const HdTex &t) {
-    auto f = g_texs.find(t.key);
+/* Does the picture repeat without a join? Its opposite edges are then about as alike as neighbours in it are. */
+void edges_join(const HdTex &t, GpuTex &g) {
+    auto diff = [&](int x0, int y0, int x1, int y1) {
+        const u16 *a = &t.texels[((size_t)y0 * t.w + x0) * 4], *b = &t.texels[((size_t)y1 * t.w + x1) * 4];
+        return abs((a[0] & 255) - (b[0] & 255)) + abs(a[1] - b[1]) + abs(a[2] - b[2]) + (((a[0] ^ b[0]) >> 8) & 1) * 64;
+    };
+    if (t.texels.size() < (size_t)t.w * t.h * 4) return;
+    if (t.w > 2) {
+        int over = 0, in = 0;
+        for (int y = 0; y < t.h; y++) { over += 2 * diff(t.w - 1, y, 0, y); in += diff(0, y, 1, y) + diff(t.w - 2, y, t.w - 1, y); }
+        g.join_u = over <= in + in / 4 + 2 * t.h;
+    }
+    if (t.h > 2) {
+        int over = 0, in = 0;
+        for (int x = 0; x < t.w; x++) { over += 2 * diff(x, t.h - 1, x, 0); in += diff(x, 0, x, 1) + diff(x, t.h - 2, x, t.h - 1); }
+        g.join_v = over <= in + in / 4 + 2 * t.w;
+    }
+}
+/* The artists left one dot of the see-through marker colour in a corner of some solid pictures (the snake boss's skin
+   has a cyan one): it would show as a coloured speck where the surface reaches that corner. Such a lone dot becomes
+   the average of the dots beside it. Returns false if the picture has none. */
+bool drop_corner_mark(const HdTex &t, HdTex &out) {
+    if (t.w < 8 || t.h < 8 || t.texels.size() < (size_t)t.w * t.h * 4) return false;
+    size_t at = 0;
+    int n = 0;
+    for (size_t i = 0; i < (size_t)t.w * t.h; i++)
+        if (!((t.texels[i * 4] >> 8) & 1)) { at = i; if (++n > 1) return false; }
+    const int x = (int)(at % t.w), y = (int)(at / t.w);
+    if (n != 1 || (x != 0 && x != t.w - 1) || (y != 0 && y != t.h - 1)) return false;
+    out.key = t.key; out.w = t.w; out.h = t.h; out.texels = t.texels;
+    const size_t a = (size_t)y * t.w + (x ? x - 1 : 1), b = (size_t)(y ? y - 1 : 1) * t.w + x;
+    for (int c = 0; c < 4; c++) {
+        const u32 va = t.texels[a * 4 + c] & (c ? 0xffff : 255), vb = t.texels[b * 4 + c] & (c ? 0xffff : 255);
+        out.texels[at * 4 + c] = (u16)((va + vb + 1) / 2 | (c ? 0 : 0x100));
+    }
+    return true;
+}
+const GpuTex *gpu_texture(const HdTex &src) {
+    auto f = g_texs.find(src.key);
     if (f != g_texs.end()) { f->second.used = g_flushes; return &f->second; }
+    HdTex mended;
+    static const bool no_edge = getenv("RENIGHT_HD_NOEDGE") != nullptr;   /* (tests) */
+    const HdTex &t = !no_edge && drop_corner_mark(src, mended) ? mended : src;
     GpuTex g;
     D3D11_TEXTURE2D_DESC d = {};
     d.Width = t.w; d.Height = t.h; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R16G16B16A16_UINT;
@@ -591,6 +638,7 @@ const GpuTex *gpu_texture(const HdTex &t) {
         release(g.srv); release(g.tex); return nullptr;
     }
     for (size_t i = 0; i + 3 < t.texels.size() && !g.holes; i += 4) g.holes = !((t.texels[i] >> 8) & 1);
+    edges_join(t, g);
     make_far(t, g);
     g.used = g_flushes;
     return &(g_texs[t.key] = g);
@@ -819,6 +867,28 @@ static bool grow_triangle(HdVtx v[3], bool persp) {
     return true;
 }
 
+/* The texels a triangle may use. One that shows its picture from edge to edge (the game mirrors many pictures at a
+   seam: the snake's skin, steps, walls) reaches half a texel past the last one, where the bilinear filter mixes in
+   the picture's opposite edge: too thin to see at 320x240, a thin line of the wrong colour on a big screen. */
+static void edge_range(const HdVtx v[3], const HdState &s, const GpuTex *tex, float e[4]) {
+    e[0] = e[2] = -1e30f; e[1] = e[3] = 1e30f;
+    if (!tex || !(s.flags & HDF_BILINEAR)) return;
+    const bool persp = (s.flags & HDF_PERSP) != 0;
+    if (persp && !(v[0].w > 0 && v[1].w > 0 && v[2].w > 0)) return;
+    for (int k = 0; k < 2; k++) {
+        const u32 mask = k ? s.vmask : s.umask, last = k ? s.vmax : s.umax;
+        if (last < 2 || (mask == last && (k ? tex->join_v : tex->join_u))) continue;
+        float lo = 1e30f, hi = -1e30f;
+        for (int n = 0; n < 3; n++) {
+            const float t = (k ? v[n].vw : v[n].uw) / (persp ? v[n].w : 1.0f);
+            lo = std::min(lo, t); hi = std::max(hi, t);
+        }
+        const float size = (float)mask + 1.0f, at = floorf(((lo + hi) * 0.5f + 0.5f) / size) * size;
+        if (lo < at - 1.05f || hi > at + (float)last + 1.05f) continue;      // it repeats across this surface
+        e[2 * k] = at; e[2 * k + 1] = at + (float)last;
+    }
+}
+
 GState gstate_of(const HdState &s, const HdTex *tex) {
     GState g = {};
     g.flags = s.flags; g.umask = s.umask; g.vmask = s.vmask; g.umax = s.umax; g.vmax = s.vmax;
@@ -888,11 +958,16 @@ void flush(float sx, float sy) {
         fill[i] = !getenv_nogrow() && fill_ok(s, pipe_of(s, g_gstates[i].dual != 0), gtex[i]);
     }
     g_verts.resize(F.tris.size() * 3);
-    for (size_t i = 0; i < F.tris.size(); i++)
+    static const bool no_edge = getenv("RENIGHT_HD_NOEDGE") != nullptr;   /* (tests) */
+    for (size_t i = 0; i < F.tris.size(); i++) {
+        const u32 st = F.tris[i].state;
+        float e[4];
+        edge_range(F.tris[i].v, F.states[st], no_edge ? nullptr : gtex[st], e);
         for (int k = 0; k < 3; k++) {
             const HdVtx &v = F.tris[i].v[k];
-            g_verts[i * 3 + k] = GVtx{v.x, v.y, v.r, v.g, v.b, v.a, v.w, v.uw, v.vw, F.tris[i].state};
+            g_verts[i * 3 + k] = GVtx{v.x, v.y, v.r, v.g, v.b, v.a, v.w, v.uw, v.vw, st, {e[0], e[1], e[2], e[3]}};
         }
+    }
     // the grown copies (see grow_triangle) follow the triangles themselves
     g_fill_at.resize(F.tris.size() + 1);
     for (size_t i = 0; i < F.tris.size(); i++) {
@@ -901,7 +976,9 @@ void flush(float sx, float sy) {
         if (!fill[st]) continue;
         HdVtx v[3] = {F.tris[i].v[0], F.tris[i].v[1], F.tris[i].v[2]};
         if (!grow_triangle(v, true)) continue;
-        for (int k = 0; k < 3; k++) g_verts.push_back(GVtx{v[k].x, v[k].y, v[k].r, v[k].g, v[k].b, v[k].a, v[k].w, v[k].uw, v[k].vw, st});
+        float e[4];
+        memcpy(e, g_verts[i * 3].e, sizeof e);      // (the same texels as the triangle itself)
+        for (int k = 0; k < 3; k++) g_verts.push_back(GVtx{v[k].x, v[k].y, v[k].r, v[k].g, v[k].b, v[k].a, v[k].w, v[k].uw, v[k].vw, st, {e[0], e[1], e[2], e[3]}});
     }
     g_fill_at[F.tris.size()] = (u32)g_verts.size();
 

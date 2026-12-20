@@ -125,7 +125,9 @@ void decode_cbd2(const u8 *p, u32 n, std::vector<float> &out, u32 ch) {
         out[i] = a / 32768.f;
     }
 }
-/* ADP4: IMA / Intel DVI ADPCM, 4 bits per sample, high nibble first */
+/* ADP4: IMA / Intel DVI ADPCM, 4 bits per sample, high nibble first. The chip multiplies and rounds down, so a
+   step down is one more than the usual decoder's (which rounds towards 0): with that one every sound climbed away
+   from the middle until it was cut off at the top. This way none of the bank's 69 is cut off at all. */
 void decode_adp4(const u8 *p, u32 bytes, u32 frames, std::vector<float> &out) {
     static const int step_tab[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
         73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
@@ -137,11 +139,8 @@ void decode_adp4(const u8 *p, u32 bytes, u32 frames, std::vector<float> &out) {
     int v = 0, idx = 0;
     for (u32 i = 0; i < frames && i / 2 < bytes; i++) {
         int nib = (i & 1) ? p[i / 2] & 15 : p[i / 2] >> 4;
-        int step = step_tab[idx], diff = step >> 3;
-        if (nib & 1) diff += step >> 2;
-        if (nib & 2) diff += step >> 1;
-        if (nib & 4) diff += step;
-        v += (nib & 8) ? -diff : diff;
+        const int step = step_tab[idx], m = (2 * (nib & 7) + 1) * step;
+        v += (nib & 8 ? -m : m) >> 3;
         v = std::clamp(v, -32768, 32767);
         idx = std::clamp(idx + idx_tab[nib], 0, 88);
         out[i] = v / 32768.f;
@@ -334,11 +333,11 @@ s16 ymz_next(YmzVoice &v) {   /* the next sample at the voice's own rate; false 
         if (v.loop && v.pos >= v.lend * 2) { v.pos = v.lstart * 2; v.sig = v.lsig; v.adstep = v.lstep; }
         return (s16)v.sig;
     }
-    u32 bps = v.mode == 3 ? 2 : 1;   /* 8- or 16-bit PCM, positions in bytes */
-    if (v.pos >= v.end || v.pos + bps > ymz_rom.size()) {
+    u32 bps = v.mode == 3 ? 2 : 1;   /* 8-bit, or 16-bit low byte first; positions in bytes */
+    if (v.pos + bps > v.end || v.pos + bps > ymz_rom.size()) {
         if (v.loop) v.pos = v.lstart; else { v.on = false; return 0; }
     }
-    s16 out = bps == 2 ? (s16)((ymz_rom[v.pos] << 8) | ymz_rom[v.pos + 1]) : (s16)(ymz_rom[v.pos] << 8);
+    s16 out = bps == 2 ? (s16)(ymz_rom[v.pos] | (ymz_rom[v.pos + 1] << 8)) : (s16)(ymz_rom[v.pos] << 8);
     v.pos += bps;
     if (v.loop && v.pos >= v.lend) v.pos = v.lstart;
     return out;
@@ -366,16 +365,19 @@ s32 ymz_io(ppc_ctx *c, u32 io) {
     } else if (cmd == 0x02007000 && guest_ok(sbuf, 28)) {
         /* +0 voice, +4 start, +8 end, +12 loop start, +16 loop end (byte addresses in the sample ROM),
            +20 pitch (FN: 44.1 kHz * (FN+1) / 256), +22 level, +23 pan (0-15, 8 = middle),
-           +24 0 stop, 1 play once, 2 play looped. The samples are 4-bit ADPCM. */
+           +24 the sample's format: 0 stop, 1 4-bit ADPCM, 2 8-bit, 3 16-bit. (The disc's reddonor driver puts it
+           in the chip's format bits, (mode << 5) & 0x60 | 0x80 | FN bit 8, and never sets the loop bit.) */
         u32 ch = R32(sbuf) & 7, mode = R8(sbuf + 24);
         YmzVoice &v = ymz[ch];
         TRACE("[ymz] voice %u: %06x-%06x loop %06x-%06x fn %u level %u pan %u mode %u\n", ch, R32(sbuf + 4), R32(sbuf + 8), R32(sbuf + 12), R32(sbuf + 16), R16(sbuf + 20), R8(sbuf + 22), R8(sbuf + 23), mode);
+        RT_HOST static const bool say = getenv("RENIGHT_GUN_SOUND_LOG") != nullptr;   /* (tests) */
+        if (say) rt_log("[ymz] %.3f s: voice %u start %06x length %x fn %u level %u mode %u\n", now_tick / 44100.0, ch, R32(sbuf + 4), R32(sbuf + 8) - R32(sbuf + 4), R16(sbuf + 20), R8(sbuf + 22), mode);
         if (mode == 0) { v.on = false; return 0; }
         v = YmzVoice{};
-        v.mode = 1; v.loop = mode == 2;
+        v.mode = mode & 3;
         v.start = R32(sbuf + 4) & 0xffffff; v.end = R32(sbuf + 8) & 0xffffff;
         v.lstart = R32(sbuf + 12) & 0xffffff; v.lend = R32(sbuf + 16) & 0xffffff;
-        v.pos = v.start * 2;
+        v.pos = v.mode == 1 ? v.start * 2 : v.start;
         v.step = ((R16(sbuf + 20) & 0x1ff) + 1) / 256.0;
         v.vol = R8(sbuf + 22) / 255.f;
         int pan = R8(sbuf + 23) & 15;

@@ -225,14 +225,19 @@ support, online play).
   81 DETUNE_FP. Mixer spec = in<<24 | out<<16 | flags (1 amplitude, 2 line out); gain part = out*in_count+in.
   filter_3d: y = Feed*x + Beta*x(n-3) + Alpha*y(n-1). Audio clock 44100/184 Hz.
   - CBD2: byte n signed; even n restarts from 0; add n^3/64 (FFmpeg cbd2; plain deltas drift into millions).
-  - ADP4: IMA ADPCM, high nibble first (low-first clips 16x more).
+  - ADP4: IMA ADPCM, high nibble first (low-first clips 16x more). The difference is (2n+1)*step/8 rounded DOWN
+    after the sign (2026-12-20): rounded towards 0, as the usual decoder does, all 69 samples climbed off centre
+    (end offset 7893 on average) and 482 values were cut off; now 164 and none.
 - Music: the "atapi" device's commands 0x02002000 status (16 bytes, byte 1: 0x11 playing, 0x12 paused, 0x13
   finished), 0x02002001 play track, 0x02002002 0 pause / 1 resume, 0x02002003 mono, 0x02002004 volume
   0-255, 0x02002006 reset. Played from data/music.bin + music.txt (little-endian 16-bit), unpacked from
   the player's CHD.
 - Gun speakers: the "reddonor" device drives the gun board's YMZ280B. 0x02007000 sends 28 bytes: voice,
-  start, end, loop start, loop end (byte addresses), FN pitch (44.1 kHz*(FN+1)/256), level, pan, 0 stop /
-  1 once / 2 looped. 4-bit ADPCM as MAME's ymz280b (high nibble first). Command 2 reads "voices ended",
+  start, end, loop start, loop end (byte addresses), FN pitch (44.1 kHz*(FN+1)/256), level, pan, and the sample's
+  format: 0 stop, 1 4-bit ADPCM as MAME's ymz280b (high nibble first), 2 8-bit, 3 16-bit low byte first. Never
+  looped: the disc's reddonor driver writes (mode << 5) & 0x60 | 0x80 | FN bit 8 to the key-on register.
+  (Until 0.1.1 all were played as ADPCM and 2 as looped. Issue #1: the health pickup, table entry 0, is 16-bit,
+  so it was 4.5 s of static instead of a 1.1 s chime. Entry 86 is 16-bit and entry 110 8-bit, the other 128 ADPCM.) Command 2 reads "voices ended",
   0x02007001 stops all. Samples from 810a03.16h in MAME's evilngt.zip (data/810a03.16h). Mixed into the main output at half level (a menu setting later, like
   ReBusters 2nd's gun speaker option).
 - `RENIGHT_RECORD=file.wav` records what is played; `RENIGHT_NOSOUND`, `RENIGHT_NOCD` for tests.
@@ -743,3 +748,23 @@ Owner's reports: pillars flashing, a black line or tear, a black seam by player 
 - Checked (build 1520ec9, 0.1.1): boss frames 101,300-101,700 in Original (flash off) and Enhanced (default): 0 black
   frames (84 before), the 84 shot frames show the frame before; memory hashes at frame 100,000 as before; corridor
   frames 3,000-3,300 (Original, flash off) byte-identical to the build before.
+
+## Thin lines where pictures meet (issue #1, 2026-12-20)
+
+- Enhanced only, any screen shape, plainest at 4K: a thin line of the wrong colour along the middle of mirrored
+  surfaces (the snake boss's body, the mansion step and double door on course A). A surface that shows its texture
+  from edge to edge reaches half a texel past the last one, and the bilinear filter (and the averaged far sizes)
+  wrapped round to the texture's opposite edge. Under a pixel at 320x240, so the Original renderer is left alone.
+- `edge_range` (hd_te.cpp) gives each triangle the texels it may use; `edges_join` leaves textures whose opposite
+  edges match (they tile without a join) as they were. `RENIGHT_HD_NOEDGE=1` turns it off, to compare.
+- The snake's skin pictures have one cyan see-through dot in the bottom left corner (the artists' marker colour), a
+  coloured speck on its body, one pixel on the arcade too. `drop_corner_mark` averages such a lone corner dot away,
+  Enhanced only. It also lets the gap filler work on those surfaces: a black crack down a wall on course B
+  (frame 34800 of the autoplay) is closed. Tried and taken out: keeping every see-through texel's colour out of the filter. It lost the soft
+  dark edges of pillars, blades and the saw, which the arcade has.
+- Left as they are: hard joins on some walls (the mansion's outside wall, course A). The wall repeats a strip of a
+  larger picture (u 0.5 to 23.5 of 128) whose two sides don't match; the arcade shows the same.
+- `RENIGHT_GUN_SOUND_LOG=1` logs every gun-speaker sound.
+- Checked for 0.1.2: autoplay to frame 45,000 on courses A, B and C, 441 pictures against the build without the
+  fixes; the installed Setup's memory hashes and recorded sound match the dev build to frame 15,700 (course C,
+  health pickup at 249.883 s).
