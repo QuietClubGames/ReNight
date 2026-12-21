@@ -98,7 +98,8 @@ Jones, Alicia Sevigny and Joe Hamilton.
 3. Choose your `810uba02.chd` and your `evilngt.zip`, and where to install. Then press **Install**.
 
 Setup checks your files, unpacks the game, builds it, makes the pause menu's pictures from the game and adds
-shortcuts. It takes a minute or two (longer on an older PC). Nothing is downloaded and no administrator
+shortcuts and an entry in Windows' installed programs (Apps & features); untick any of the three to skip it.
+It takes a minute or two (longer on an older PC). Nothing is downloaded and no administrator
 rights are needed. Afterwards the Setup folder can be deleted.
 
 Setup is not code-signed, so Windows may say "Windows protected your PC": choose **More info**, then
@@ -107,8 +108,8 @@ Setup is not code-signed, so Windows may say "Windows protected your PC": choose
 **Updating:** install a newer version into the same folder. Settings, controls and the arcade's
 saved memory are kept. Save states made in an older version can't be loaded in a newer one, so finish a saved
 game first.<br>
-**Uninstalling:** Windows Settings > Apps, or `Uninstall.exe` in the install folder. It asks whether to keep
-your settings and saves.
+**Uninstalling:** Windows Settings > Apps, or `Uninstall.exe` in the install folder (the only way if you
+unticked the Apps & features entry). It asks whether to keep your settings and saves.
 
 ## How to play
 

@@ -322,7 +322,7 @@ INSTALL
 3. Choose your 810uba02.chd and your evilngt.zip, and where to install. Then press Install.
 
 Setup checks your files, unpacks the game, builds it, makes the pause menu's pictures from the game and adds
-shortcuts. It takes a few minutes. Nothing is downloaded and no administrator rights are needed. Afterwards
+shortcuts and an Apps & features entry (untick any of the three to skip it). It takes a few minutes. Nothing is downloaded and no administrator rights are needed. Afterwards
 this folder can be deleted.
 
 Setup is not code-signed, so Windows may say "Windows protected your PC": choose More info, then Run anyway.

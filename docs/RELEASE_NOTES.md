@@ -1,5 +1,16 @@
 # ReNight release notes
 
+## 0.1.3
+
+- **Apps & features is now a choice.** Setup has a third tickbox next to the two shortcut ones: untick it and
+  nothing is written to the Windows registry, so the game doesn't appear in Windows' installed programs. It can
+  still be uninstalled with `Uninstall.exe` in its folder, which Setup now always puts there. From the command
+  line, `Setup.exe /noregister` does the same.
+
+Same install as before: download `ReNight-Setup.zip`, run `Setup.exe` and install into the same folder. Your
+settings, controls and save memory are kept. Save states made in an older version may not load in a newer
+one, so finish a saved game first.
+
 ## 0.1.2
 
 - **The health pickup no longer makes a burst of loud static.** It is one of three sounds the arcade plays through

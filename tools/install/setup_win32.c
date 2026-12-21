@@ -61,7 +61,7 @@
 #define C_ON_GOLD RGB(0x1A, 0x08, 0x03)
 
 enum { ID_ROM = 100, ID_ROM_BROWSE, ID_DEST, ID_DEST_BROWSE, ID_DESKTOP, ID_STARTMENU, ID_GO, ID_CANCEL, ID_BIOS,
-       ID_BIOS_BROWSE };
+       ID_BIOS_BROWSE, ID_REGISTER };
 enum { WM_APP_PROGRESS = WM_APP + 1, WM_APP_DONE };
 
 /* layout, in 96-dpi pixels */
@@ -80,7 +80,7 @@ enum { WM_APP_PROGRESS = WM_APP + 1, WM_APP_DONE };
 #define ART_OVERLAP 44          /* the picture starts this far inside the column's right margin, faded out */
 
 static HINSTANCE g_inst;
-static HWND g_wnd, g_rom, g_dest, g_desktop, g_startmenu, g_go, g_cancel, g_rom_browse, g_dest_browse, g_bios,
+static HWND g_wnd, g_rom, g_dest, g_desktop, g_startmenu, g_register, g_go, g_cancel, g_rom_browse, g_dest_browse, g_bios,
     g_bios_browse;
 static HFONT g_font, g_font_bold, g_font_small, g_font_title, g_font_sub;
 static HBRUSH g_br_bg, g_br_field;
@@ -93,7 +93,7 @@ static wchar_t g_error[1024], g_done_exe[MAX_PATH], g_log_path[MAX_PATH];
 static wchar_t g_status[1200] = L"Setup makes the game from your own files on this PC. It takes a minute or two (longer on "
                                 L"an older PC) and needs about 1 GB of free space.";
 static int g_pct;
-static int g_want_desktop = 1, g_want_startmenu = 1;
+static int g_want_desktop = 1, g_want_startmenu = 1, g_want_register = 1;   /* register: the Apps & features entry */
 static int g_state;     /* 0 = ready, 1 = installing, 2 = finished, 3 = failed */
 static int g_silent, g_no_shortcuts, g_no_register, g_exit_code;
 static wchar_t g_shot[MAX_PATH];
@@ -510,6 +510,7 @@ static void set_state(int st) {
     EnableWindow(g_dest_browse, idle);
     EnableWindow(g_desktop, idle);
     EnableWindow(g_startmenu, idle);
+    EnableWindow(g_register, idle);
     SetWindowTextW(g_go, st == 2 ? L"Play" : st == 3 ? L"Try again" : L"Install");
     EnableWindow(g_go, st != 1);
     SetWindowTextW(g_cancel, st == 2 ? L"Close" : L"Cancel");
@@ -656,7 +657,9 @@ static void finished(DWORD code) {
             if (g_want_desktop) make_shortcut(CSIDL_DESKTOPDIRECTORY, g_done_exe, dest);
             if (g_want_startmenu) make_shortcut(CSIDL_PROGRAMS, g_done_exe, dest);
         }
-        if (!g_no_register) register_uninstall(dest, g_done_exe);
+        /* Uninstall.exe always goes in the game folder (also with no Apps & features entry) */
+        { wchar_t self[MAX_PATH], un[MAX_PATH]; GetModuleFileNameW(NULL, self, MAX_PATH); path_join(un, dest, L"Uninstall.exe"); CopyFileW(self, un, FALSE); }
+        if (!g_no_register && g_want_register) register_uninstall(dest, g_done_exe);
         g_pct = 100;
         set_status(L"Installed. Press Play to start (Back + Start or Tab opens the menu in game).");
         set_state(2);
@@ -701,8 +704,10 @@ static void create_controls(void) {
     g_bios_browse = add(L"BUTTON", L"Browse...", BS_OWNERDRAW | WS_TABSTOP, bx, ROW2_Y + bo, BROWSE_W, FIELD_H, ID_BIOS_BROWSE, g_font);
     g_dest = add_field(ROW3_Y, ID_DEST);
     g_dest_browse = add(L"BUTTON", L"Browse...", BS_OWNERDRAW | WS_TABSTOP, bx, ROW3_Y + bo, BROWSE_W, FIELD_H, ID_DEST_BROWSE, g_font);
-    g_desktop = add(L"BUTTON", L"Desktop shortcut", BS_OWNERDRAW | WS_TABSTOP, COL_X, CHECK_Y, 180, 24, ID_DESKTOP, g_font);
-    g_startmenu = add(L"BUTTON", L"Start menu shortcut", BS_OWNERDRAW | WS_TABSTOP, COL_X + 190, CHECK_Y, 200, 24, ID_STARTMENU, g_font);
+    g_desktop = add(L"BUTTON", L"Desktop shortcut", BS_OWNERDRAW | WS_TABSTOP, COL_X, CHECK_Y, 160, 24, ID_DESKTOP, g_font);
+    g_startmenu = add(L"BUTTON", L"Start menu shortcut", BS_OWNERDRAW | WS_TABSTOP, COL_X + 168, CHECK_Y, 182, 24, ID_STARTMENU, g_font);
+    /* Unticked: nothing is written to the registry (no Apps & features entry); Uninstall.exe stays in the game folder. */
+    g_register = add(L"BUTTON", L"Apps && features entry", BS_OWNERDRAW | WS_TABSTOP, COL_X + 358, CHECK_Y, 182, 24, ID_REGISTER, g_font);
     g_go = add(L"BUTTON", L"Install", BS_OWNERDRAW | WS_TABSTOP, COL_X + COL_W - 104 - 8 - 104, BUTTON_Y, 104, 34, ID_GO, g_font_bold);
     g_cancel = add(L"BUTTON", L"Cancel", BS_OWNERDRAW | WS_TABSTOP, COL_X + COL_W - 104, BUTTON_Y, 104, 34, ID_CANCEL, g_font);
 }
@@ -735,8 +740,8 @@ static void draw_item(const DRAWITEMSTRUCT *d) {
     FillRect(dc, &r, g_br_bg);
     SetBkMode(dc, TRANSPARENT);
     SelectObject(dc, (HFONT)SendMessageW(d->hwndItem, WM_GETFONT, 0, 0));
-    if (id == ID_DESKTOP || id == ID_STARTMENU) {
-        int on = id == ID_DESKTOP ? g_want_desktop : g_want_startmenu;
+    if (id == ID_DESKTOP || id == ID_STARTMENU || id == ID_REGISTER) {
+        int on = id == ID_DESKTOP ? g_want_desktop : id == ID_STARTMENU ? g_want_startmenu : g_want_register;
         int b = S(18), top = (r.bottom - b) / 2;
         fill_round(dc, 0, top, b, top + b, S(5), on ? (off ? C_GOLD_LO : C_GOLD) : C_FIELD, on ? C_GOLD_LO : (focus ? C_GOLD : C_BORDER));
         if (on) {                                   /* the tick */
@@ -892,6 +897,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_DEST_BROWSE: browse_dest(); break;
         case ID_DESKTOP: g_want_desktop = !g_want_desktop; InvalidateRect(g_desktop, NULL, FALSE); break;
         case ID_STARTMENU: g_want_startmenu = !g_want_startmenu; InvalidateRect(g_startmenu, NULL, FALSE); break;
+        case ID_REGISTER: g_want_register = !g_want_register; InvalidateRect(g_register, NULL, FALSE); break;
         case ID_GO:
         case IDOK: go(); break;
         case ID_CANCEL:
@@ -991,7 +997,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmdline, int show) {
         else if ((v = arg_value(argv[i], L"/shot="))) wcsncpy(g_shot, v, MAX_PATH - 1);
         else if (!_wcsicmp(argv[i], L"/silent")) g_silent = 1;
         else if (!_wcsicmp(argv[i], L"/noshortcuts")) g_no_shortcuts = 1;
-        else if (!_wcsicmp(argv[i], L"/noregister")) g_no_register = 1;
+        else if (!_wcsicmp(argv[i], L"/noregister")) g_no_register = 1, g_want_register = 0;   /* (the tickbox starts unticked) */
     }
     if (want_uninstall) return uninstall(g_setup_dir, g_silent, purge);
     if (!rom[0]) guess_rom(rom, L"810uba02.chd");

@@ -768,3 +768,9 @@ Owner's reports: pillars flashing, a black line or tear, a black seam by player 
 - Checked for 0.1.2: autoplay to frame 45,000 on courses A, B and C, 441 pictures against the build without the
   fixes; the installed Setup's memory hashes and recorded sound match the dev build to frame 15,700 (course C,
   health pickup at 249.883 s).
+
+## 2026-12-21: Setup's Apps & features tickbox (0.1.3)
+
+A third box in Setup's shortcut row (ReSho64 #5, done for every recomp at once): unticked = `/noregister`, no
+registry write. Uninstall.exe is always copied. Playing from the zip (done for the HNG64 recomps and ReLayer) was
+left out here: only one 4 MB sound ROM comes from evilngt.zip; the rest comes from the CHD.
